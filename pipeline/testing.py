@@ -20,13 +20,21 @@ from pipeline.model import build_model
 
 
 @torch.inference_mode()
-def evaluate_test(checkpoint_path):
+def evaluate_test(checkpoint_path: Path) -> None:
+    """Score a saved classifier and write test metrics beside its checkpoint.
+
+    Args:
+        checkpoint_path: Path to the model selected on validation loss.
+
+    Raises:
+        OSError: If an input cannot be read or the metrics cannot be saved.
+    """
     saved = torch.load(checkpoint_path, map_location="cpu", weights_only=True)
-    model = build_model()
+    model = build_model(**saved.get("model_settings", {}))
     model.load_state_dict(saved["model_state_dict"])
     model.eval()
 
-    _, _, test = prepare_dataframes(DATASET_DIR, seed=saved["seed"])
+    _, _, test = prepare_dataframes(DATASET_DIR, seed=saved.get("split_seed", saved["seed"]))
     pairs = iter_normalized_pairs(test, saved["mean"], saved["std"])
     progress = tqdm(pairs, total=len(test), desc="Testing", unit="img")
 
@@ -67,7 +75,7 @@ def evaluate_test(checkpoint_path):
         "classification_report": report,
     }
 
-    output = checkpoint_path.parent / "test_metrics.json"
+    output = checkpoint_path.parent / "test.json"
     output.write_text(json.dumps(results, indent=2), encoding="utf-8")
     print(f"Correct predictions: {correct:,} / {count:,}")
     print(f"Mean test loss:      {results['mean_loss']:.4f}")

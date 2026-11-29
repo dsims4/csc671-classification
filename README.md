@@ -92,17 +92,91 @@ Each training filename identifies its class, track, and frame. Validation checks
 
 The DataFrames hold paths and integer class labels. The loader decodes images on demand and uses bilinear resizing to produce uniform 32 × 32 RGB inputs for batching. Normalization divides pixel values by `255.0`, then subtracts the mean and divides by the population standard deviation for each channel. The statistics come from the training fold and are reused for validation and testing.
 
-## Experiment methodology
+## Baseline run
 
-1. Train a compact Conv2d classifier from scratch. Record training loss and the global L2 gradient norm after backpropagation. Measure validation loss and accuracy after each epoch.
-2. Select the checkpoint with the lowest validation loss. Evaluate it on the official test split and report mean loss per image, accuracy, macro F1, and a confusion matrix.
-3. Compare runs using the same split. Record epoch time, peak memory, and run settings alongside the results.
+After setup and download, run this from the repository root.
 
-Run `python main.py --epochs 10` to train the classifier. Each run saves its
-metrics and the checkpoint with the lowest validation loss under `artifacts/`.
-Git ignores the dataset and generated training outputs.
+```bash
+python main.py --suite --epochs 10
+```
 
-## Results
+The suite trains the CNN, chooses the checkpoint with the lowest validation
+loss, and scores it on the official test set. When it finishes, it replaces
+its generated files in `artifacts/results/`.
+
+| File | What it shows |
+| --- | --- |
+| `loss.png` | Training and validation loss by epoch, with the selected checkpoint marked |
+| `accuracy.png` | Correct and incorrect predictions on the test set |
+| `f1.png` | Test F1 for each sign class, with the macro average marked |
+
+The checkpoint is `model.pt`. The raw metrics are in `training.json` and
+`test.json`. Git ignores the dataset and generated outputs.
+
+Watch for validation loss rising steadily while training loss keeps falling.
+That pattern suggests the CNN is starting to overfit.
+
+On macOS, use `MPLBACKEND=MacOSX python main.py --suite --epochs 10 --live-gradients`
+to watch the gradient curve during training. To redraw plots for an existing
+run, pass its directory to `python -m pipeline.visualization`.
+
+## CNN sweeps
+
+A sweep changes one setting at a time. To try pooling first or run all four
+experiments, use the corresponding command.
+
+```bash
+python -m pipeline.sweeps --factor pooling
+python -m pipeline.sweeps
+```
+
+| Factor | Settings tested | Baseline |
+| --- | --- | --- |
+| `pooling` | 0%, 25%, 50%, 75%, 100% max pooling in the first pooling layer | 100% max |
+| `kernel` | 1×1, 3×3, 5×5, 7×7 for the first convolution | 3×3 |
+| `width` | 16, 32, 48, 64 output channels for the second convolution | 32 |
+| `learning-rate` | 0.001, 0.003, 0.01, 0.03, 0.1 for SGD | 0.01 |
+
+For a 25% max pooling mix, each window outputs 25% of its maximum plus 75%
+of its average. In all four sweeps, models use the same track split, 64 images
+per batch, and 10 epochs. Within each of the three paired seeds, trials see
+images in the same order. They also share the initial weights for layers with
+matching shapes. Sharing the baseline gives 15 configurations and 45 runs.
+
+Each finished sweep replaces `loss.png`, `accuracy.png`, `f1.png`, and
+`metrics.json` in its folder under `artifacts/results/`. In each figure, a
+faint dot shows one seed, the solid line shows the mean, and the dashed line shows
+the baseline mean. Use mean validation loss at epoch 10 to compare settings.
+The official test set is reserved for the selected configuration.
+
+- **Loss** goes down as the model assigns more probability to the correct sign class.
+- **Accuracy** is the fraction of images the model classified correctly.
+- **Macro F1** averages the F1 scores across all 43 classes, giving each class
+  equal weight. F1 balances precision and recall.
+
+If a sweep is interrupted, use `--resume PATH` with its printed trial data
+directory to reuse completed trials.
+
+## Sweep results
+
+These results average three seeds at epoch 10 on Apple Silicon using MPS.
+Each row shows the tested setting with the lowest mean validation loss for
+that sweep.
+
+| Sweep | Best setting | Validation loss | Accuracy | Macro F1 |
+| --- | --- | ---: | ---: | ---: |
+| Baseline | Default settings | 0.6560 | 85.43% | 0.7696 |
+| Pooling | 100% max | 0.6560 | 85.43% | 0.7696 |
+| Kernel size | 5×5 | 0.5293 | 88.78% | 0.8043 |
+| Channel width | 48 channels | 0.6354 | 85.52% | 0.7661 |
+| Learning rate | 0.1 | 0.4541 | 91.98% | 0.8661 |
+
+Learning rate gave the largest accuracy gain. Kernel size gave the largest
+gain among the architecture choices. The 16-channel model reached 85.27%
+accuracy with about half the baseline parameters and had the highest macro
+F1 in the width sweep (0.7762).
+
+## Baseline test result on CPU
 
 The compact CNN trained on 31,349 images for 10 epochs on CPU. Epoch 10 had
 the lowest validation loss (0.6589) and reached 86.15% accuracy on 7,860
