@@ -274,23 +274,23 @@ def save_sweep(factor, label, levels, trials, device, work_dir):
     print(f"Finished {factor}: {destination}", flush=True)
 
 
-def main() -> None:
-    """Run all four experiments or a single factor from the command line.
+def trial_directory(value: str) -> Path:
+    path = Path(value)
+    if not path.is_dir():
+        raise argparse.ArgumentTypeError(f"Work directory does not exist: {path}")
+    return path
 
-    A resumed run reads completed trials from its original work directory.
 
-    Raises:
-        OSError: If data, checkpoints, or results cannot be read or written.
-        SystemExit: If a command-line argument is invalid.
-    """
-    parser = argparse.ArgumentParser(description=__doc__)
+def add_sweep_arguments(parser: argparse.ArgumentParser) -> None:
+    """Add the factor selection and resume options to a command."""
     parser.add_argument("--factor", choices=SWEEPS, help="Run only this factor.")
-    parser.add_argument("--resume", type=Path, help="Reuse completed trials in this work directory.")
-    args = parser.parse_args()
+    parser.add_argument("--resume", type=trial_directory, help="Reuse completed trials in this work directory.")
+
+
+def run_sweeps(factor: str | None = None, resume: Path | None = None) -> None:
+    """Run the full comparison or one factor, reusing any completed trials in resume."""
     ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
-    work_dir = args.resume or Path(mkdtemp(prefix=".sweeps-", dir=ARTIFACTS_DIR))
-    if not work_dir.is_dir():
-        parser.error(f"Work directory does not exist: {work_dir}")
+    work_dir = resume or Path(mkdtemp(prefix=".sweeps-", dir=ARTIFACTS_DIR))
     print(f"Trial data: {work_dir}", flush=True)
 
     device = get_device()
@@ -307,9 +307,9 @@ def main() -> None:
         ]
         for seed in SEEDS
     }
-    for factor in (args.factor,) if args.factor else SWEEPS:
-        settings_key, label, levels = SWEEPS[factor]
-        print(f"Starting {factor}", flush=True)
+    for name in (factor,) if factor else SWEEPS:
+        settings_key, label, levels = SWEEPS[name]
+        print(f"Starting {name}", flush=True)
         trials = [
             [
                 run_trial(BASELINE | {settings_key: level}, seed, orders[seed], train, validation, mean, std, work_dir)
@@ -317,7 +317,15 @@ def main() -> None:
             ]
             for level in levels
         ]
-        save_sweep(factor, label, levels, trials, device, work_dir)
+        save_sweep(name, label, levels, trials, device, work_dir)
+
+
+def main() -> None:
+    """Run the comparison suite from the command line."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    add_sweep_arguments(parser)
+    args = parser.parse_args()
+    run_sweeps(args.factor, args.resume)
 
 
 if __name__ == "__main__":

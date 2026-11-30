@@ -92,54 +92,18 @@ Each training filename identifies its class, track, and frame. Validation checks
 
 The DataFrames hold paths and integer class labels. The loader decodes images on demand and uses bilinear resizing to produce uniform 32 × 32 RGB inputs for batching. Normalization divides pixel values by `255.0`, then subtracts the mean and divides by the population standard deviation for each channel. The statistics come from the training fold and are reused for validation and testing.
 
-## Baseline run
+## Default comparison suite
 
 After setup and download, run this from the repository root.
 
 ```bash
-python main.py --suite --epochs 10
+python main.py
 ```
 
-The suite trains the CNN, chooses the checkpoint with the lowest validation
-loss, and scores it on the official test set. When it finishes, it replaces
-its generated files in `artifacts/results/`.
-
-| File | What it shows |
-| --- | --- |
-| `loss.png` | Training and validation loss by epoch, with the selected checkpoint marked |
-| `accuracy.png` | Correct and incorrect predictions on the test set |
-| `f1.png` | Test F1 for each sign class, with the macro average marked |
-
-The checkpoint is `model.pt`. The raw metrics are in `training.json` and
-`test.json`. Git ignores the dataset and generated outputs.
-
-Watch for validation loss rising steadily while training loss keeps falling.
-That pattern suggests the CNN is starting to overfit.
-
-On macOS, use `MPLBACKEND=MacOSX python main.py --suite --epochs 10 --live-gradients`
-to watch the gradient curve during training. To redraw plots for an existing
-run, pass its directory to `python -m pipeline.visualization`.
-
-## See how a filter works
-
-```bash
-python -m pipeline.convolution_visualization artifacts/results/model.pt
-```
-
-The walkthrough uses a validation photo and a trained filter. It shows how the
-pixel values and weights in one window produce one output value, then shows the
-whole feature map before and after ReLU and pooling. Find both figures and the
-numbers behind the worked example in `artifacts/results/convolution/`.
-
-## CNN sweeps
-
-A sweep changes one setting at a time. To try pooling first or run all four
-experiments, use the corresponding command.
-
-```bash
-python -m pipeline.sweeps --factor pooling
-python -m pipeline.sweeps
-```
+The suite compares 42 settings across three paired seeds for 126 trials,
+each with 10 epochs. A sweep changes one setting at a time. Use
+`python main.py --factor pooling` to run just the pooling sweep.
+`python main.py --suite` and `python -m pipeline.sweeps` also run all four.
 
 | Factor | Settings tested | Baseline |
 | --- | --- | --- |
@@ -152,7 +116,7 @@ For a 25% max pooling mix, each window outputs 25% of its maximum plus 75%
 of its average. In all four sweeps, models use the same track split, 64 images
 per batch, and 10 epochs. Within each of the three paired seeds, trials see
 images in the same order. They also share the initial weights for layers with
-matching shapes. Sharing the baseline gives 42 configurations and 126 runs.
+matching shapes. All four sweeps share one baseline.
 
 Each finished sweep replaces `loss.png`, `accuracy.png`, `f1.png`, and
 `metrics.json` in its folder under `artifacts/results/`. In each figure, a
@@ -165,35 +129,49 @@ The official test set is reserved for the selected configuration.
 - **Macro F1** averages the F1 scores across all 43 classes, giving each class
   equal weight. F1 balances precision and recall.
 
-If a sweep is interrupted, use `--resume PATH` with its printed trial data
-directory to reuse completed trials on the same dataset and runtime.
+If a sweep is interrupted, run `python main.py --resume PATH` with its printed
+trial directory to reuse completed trials on the same dataset and runtime.
 
-## Earlier sweep results
+### ROCm results
 
-These results come from the original 45-run sweep. They average three seeds
-at epoch 10 on Apple Silicon using MPS.
-Each row shows the tested setting with the lowest mean validation loss for
-that sweep.
+The 126-trial comparison ran on a Radeon RX 9070 using PyTorch 2.14.1 with
+ROCm 7.2 under WSL2. Each row shows the setting with the lowest mean
+validation loss across three seeds at epoch 10.
 
 | Sweep | Best setting | Validation loss | Accuracy | Macro F1 |
 | --- | --- | ---: | ---: | ---: |
-| Baseline | Default settings | 0.6560 | 85.43% | 0.7696 |
-| Pooling | 100% max | 0.6560 | 85.43% | 0.7696 |
-| Kernel size | 5×5 | 0.5293 | 88.78% | 0.8043 |
-| Channel width | 48 channels | 0.6354 | 85.52% | 0.7661 |
-| Learning rate | 0.1 | 0.4541 | 91.98% | 0.8661 |
+| Baseline | Default settings | 0.6558 | 85.43% | 0.7696 |
+| Pooling | 100% max | 0.6558 | 85.43% | 0.7696 |
+| Kernel size | 5×5 | 0.5282 | 88.79% | 0.8042 |
+| Channel width | 56 filters | 0.6093 | 86.40% | 0.7726 |
+| Learning rate | 0.2 | 0.4010 | 93.83% | 0.8949 |
 
-Learning rate gave the largest accuracy gain. Kernel size gave the largest
-gain among the architecture choices. The 16-channel model reached 85.27%
-accuracy with about half the baseline parameters and had the highest macro
-F1 in the width sweep (0.7762).
+The 16-filter model had the highest macro F1 in the width sweep (0.7758)
+and used 46,843 parameters, about half the baseline's 93,195.
 
-## Baseline test result on CPU
+## See how a filter works
 
-The compact CNN trained on 31,349 images for 10 epochs on CPU. Epoch 10 had
-the lowest validation loss (0.6589) and reached 86.15% accuracy on 7,860
-validation images.
+Set `TRIAL_DIR` to the path printed as `Trial data` by the comparison.
 
-On the official test set, the model correctly classified 10,624 of 12,630
-images (84.12% accuracy). Mean test loss was 0.7162 and macro F1 was 0.7638.
-The most frequent error was reading a 70 km/h sign as 30 km/h (88 images).
+```bash
+python -m pipeline.convolution_visualization "${TRIAL_DIR}/1-3-32-0.01/42/model.pt"
+```
+
+The figures show how one window of pixels and filter weights produces an
+output, then show the full feature map before and after ReLU and pooling.
+Find them in `artifacts/results/convolution/`.
+
+## Individual runs
+
+```bash
+python main.py --baseline --epochs 10
+```
+
+This trains one baseline, picks its checkpoint by validation loss, and
+scores it on the official test set. It writes `model.pt`, `training.json`,
+`test.json`, and the baseline plots in `artifacts/results/`. Use
+`python -m pipeline.testing CHECKPOINT` to test a selected sweep checkpoint.
+
+Use `python main.py --epochs 1` for a quick training run with validation.
+Add `--live-gradients` on a graphical Matplotlib backend to see the gradient
+plot update during an individual run.
