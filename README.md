@@ -120,6 +120,17 @@ On macOS, use `MPLBACKEND=MacOSX python main.py --suite --epochs 10 --live-gradi
 to watch the gradient curve during training. To redraw plots for an existing
 run, pass its directory to `python -m pipeline.visualization`.
 
+## See how a filter works
+
+```bash
+python -m pipeline.convolution_visualization artifacts/results/model.pt
+```
+
+The walkthrough uses a validation photo and a trained filter. It shows how the
+pixel values and weights in one window produce one output value, then shows the
+whole feature map before and after ReLU and pooling. Find both figures and the
+numbers behind the worked example in `artifacts/results/convolution/`.
+
 ## CNN sweeps
 
 A sweep changes one setting at a time. To try pooling first or run all four
@@ -132,16 +143,16 @@ python -m pipeline.sweeps
 
 | Factor | Settings tested | Baseline |
 | --- | --- | --- |
-| `pooling` | 0%, 25%, 50%, 75%, 100% max pooling in the first pooling layer | 100% max |
-| `kernel` | 1×1, 3×3, 5×5, 7×7 for the first convolution | 3×3 |
-| `width` | 16, 32, 48, 64 output channels for the second convolution | 32 |
-| `learning-rate` | 0.001, 0.003, 0.01, 0.03, 0.1 for SGD | 0.01 |
+| `pooling` | 13 mixes from 0% to 100% max, including 25% and 75% | 100% max |
+| `kernel` | 10 odd first-kernel sizes from 1×1 to 19×19 | 3×3 |
+| `width` | 8, 12, 16, 20, 24, 32, 40, 48, 56, 64 second-layer filters | 32 |
+| `learning-rate` | 12 SGD rates from 0.001 to 0.2 | 0.01 |
 
 For a 25% max pooling mix, each window outputs 25% of its maximum plus 75%
 of its average. In all four sweeps, models use the same track split, 64 images
 per batch, and 10 epochs. Within each of the three paired seeds, trials see
 images in the same order. They also share the initial weights for layers with
-matching shapes. Sharing the baseline gives 15 configurations and 45 runs.
+matching shapes. Sharing the baseline gives 42 configurations and 126 runs.
 
 Each finished sweep replaces `loss.png`, `accuracy.png`, `f1.png`, and
 `metrics.json` in its folder under `artifacts/results/`. In each figure, a
@@ -155,11 +166,12 @@ The official test set is reserved for the selected configuration.
   equal weight. F1 balances precision and recall.
 
 If a sweep is interrupted, use `--resume PATH` with its printed trial data
-directory to reuse completed trials.
+directory to reuse completed trials on the same dataset and runtime.
 
-## Sweep results
+## Earlier sweep results
 
-These results average three seeds at epoch 10 on Apple Silicon using MPS.
+These results come from the original 45-run sweep. They average three seeds
+at epoch 10 on Apple Silicon using MPS.
 Each row shows the tested setting with the lowest mean validation loss for
 that sweep.
 

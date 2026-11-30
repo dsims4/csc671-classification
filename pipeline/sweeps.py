@@ -24,10 +24,16 @@ from pipeline.validation import evaluate_batches
 
 BASELINE = {"pooling_mix": 1.0, "kernel_size": 3, "channel_width": 32, "learning_rate": 0.01}
 SWEEPS = {
-    "pooling": ("pooling_mix", "First-layer max pooling fraction", (0.0, 0.25, 0.5, 0.75, 1.0)),
-    "kernel": ("kernel_size", "First convolution kernel size", (1, 3, 5, 7)),
-    "width": ("channel_width", "Second convolution channels", (16, 32, 48, 64)),
-    "learning-rate": ("learning_rate", "SGD learning rate", (0.001, 0.003, 0.01, 0.03, 0.1)),
+    "pooling": (
+        "pooling_mix", "Max pooling in the first layer",
+        (0.0, 0.1, 0.2, 0.25, 0.3, 0.4, 0.5, 0.6, 0.7, 0.75, 0.8, 0.9, 1.0),
+    ),
+    "kernel": ("kernel_size", "First convolution kernel size", tuple(range(1, 20, 2))),
+    "width": ("channel_width", "Second convolution channels", (8, 12, 16, 20, 24, 32, 40, 48, 56, 64)),
+    "learning-rate": (
+        "learning_rate", "SGD learning rate",
+        (0.001, 0.002, 0.003, 0.005, 0.01, 0.02, 0.03, 0.05, 0.075, 0.1, 0.15, 0.2),
+    ),
 }
 EPOCHS = 10
 SEEDS = (42, 142, 242)
@@ -240,7 +246,14 @@ def save_sweep(factor, label, levels, trials, device, work_dir):
         if factor == "learning-rate":
             axes.set_xscale("log")
         axes.set(xlabel=label, ylabel=ylabel, title=f"{ylabel} after {EPOCHS} epochs")
-        axes.set_xticks(levels, labels=[f"{level:g}" for level in levels])
+        tick_labels = [f"{level:.0%}" for level in levels] if factor == "pooling" else [
+            f"{level:g}" for level in levels
+        ]
+        axes.set_xticks(levels, labels=tick_labels)
+        if factor in {"pooling", "learning-rate"}:
+            for tick in axes.get_xticklabels():
+                tick.set_rotation(35)
+                tick.set_horizontalalignment("right")
         axes.legend()
         temporary = destination / f".{filename}"
         figure.savefig(temporary, dpi=160)
