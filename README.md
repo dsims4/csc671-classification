@@ -21,8 +21,8 @@ On Windows PowerShell, use `py -3.14 -m venv .venv` and `.venv\Scripts\Activate.
 
 Install **one** PyTorch backend below before installing the remaining requirements. Start with a fresh virtual environment when changing backends.
 
-Non-Compatible: Hardware such as macOS with intel chips are not compatible with newer torch models                                
-Use `https://colab.research.google.com/drive/1SspAD3_3kgcBSRhKoVFy0t8CvKG9wIZo?usp=sharing`                                                                                                       |
+Non-Compatible: Hardware such as macOS with intel chips are not compatible with newer torch models use                                
+`https://colab.research.google.com/drive/1SspAD3_3kgcBSRhKoVFy0t8CvKG9wIZo?usp=sharing`                                                                                                       |
 
 
 | Hardware                  | Platform                                             | Install command |
