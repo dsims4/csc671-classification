@@ -24,10 +24,16 @@ from pipeline.validation import evaluate_batches
 
 BASELINE = {"pooling_mix": 1.0, "kernel_size": 3, "channel_width": 32, "learning_rate": 0.01}
 SWEEPS = {
-    "pooling": ("pooling_mix", "First-layer max pooling fraction", (0.0, 0.25, 0.5, 0.75, 1.0)),
-    "kernel": ("kernel_size", "First convolution kernel size", (1, 3, 5, 7)),
-    "width": ("channel_width", "Second convolution channels", (16, 32, 48, 64)),
-    "learning-rate": ("learning_rate", "SGD learning rate", (0.001, 0.003, 0.01, 0.03, 0.1)),
+    "pooling": (
+        "pooling_mix", "Max pooling in the first layer",
+        (0.0, 0.1, 0.2, 0.25, 0.3, 0.4, 0.5, 0.6, 0.7, 0.75, 0.8, 0.9, 1.0),
+    ),
+    "kernel": ("kernel_size", "First convolution kernel size", tuple(range(1, 20, 2))),
+    "width": ("channel_width", "Second convolution channels", (8, 12, 16, 20, 24, 32, 40, 48, 56, 64)),
+    "learning-rate": (
+        "learning_rate", "SGD learning rate",
+        (0.001, 0.002, 0.003, 0.005, 0.01, 0.02, 0.03, 0.05, 0.075, 0.1, 0.15, 0.2),
+    ),
 }
 EPOCHS = 10
 SEEDS = (42, 142, 242)
@@ -240,7 +246,14 @@ def save_sweep(factor, label, levels, trials, device, work_dir):
         if factor == "learning-rate":
             axes.set_xscale("log")
         axes.set(xlabel=label, ylabel=ylabel, title=f"{ylabel} after {EPOCHS} epochs")
-        axes.set_xticks(levels, labels=[f"{level:g}" for level in levels])
+        tick_labels = [f"{level:.0%}" for level in levels] if factor == "pooling" else [
+            f"{level:g}" for level in levels
+        ]
+        axes.set_xticks(levels, labels=tick_labels)
+        if factor in {"pooling", "learning-rate"}:
+            for tick in axes.get_xticklabels():
+                tick.set_rotation(35)
+                tick.set_horizontalalignment("right")
         axes.legend()
         temporary = destination / f".{filename}"
         figure.savefig(temporary, dpi=160)
@@ -261,23 +274,23 @@ def save_sweep(factor, label, levels, trials, device, work_dir):
     print(f"Finished {factor}: {destination}", flush=True)
 
 
-def main() -> None:
-    """Run all four experiments or a single factor from the command line.
+def trial_directory(value: str) -> Path:
+    path = Path(value)
+    if not path.is_dir():
+        raise argparse.ArgumentTypeError(f"Work directory does not exist: {path}")
+    return path
 
-    A resumed run reads completed trials from its original work directory.
 
-    Raises:
-        OSError: If data, checkpoints, or results cannot be read or written.
-        SystemExit: If a command-line argument is invalid.
-    """
-    parser = argparse.ArgumentParser(description=__doc__)
+def add_sweep_arguments(parser: argparse.ArgumentParser) -> None:
+    """Add the factor selection and resume options to a command."""
     parser.add_argument("--factor", choices=SWEEPS, help="Run only this factor.")
-    parser.add_argument("--resume", type=Path, help="Reuse completed trials in this work directory.")
-    args = parser.parse_args()
+    parser.add_argument("--resume", type=trial_directory, help="Reuse completed trials in this work directory.")
+
+
+def run_sweeps(factor: str | None = None, resume: Path | None = None) -> None:
+    """Run the full comparison or one factor, reusing any completed trials in resume."""
     ARTIFACTS_DIR.mkdir(parents=True, exist_ok=True)
-    work_dir = args.resume or Path(mkdtemp(prefix=".sweeps-", dir=ARTIFACTS_DIR))
-    if not work_dir.is_dir():
-        parser.error(f"Work directory does not exist: {work_dir}")
+    work_dir = resume or Path(mkdtemp(prefix=".sweeps-", dir=ARTIFACTS_DIR))
     print(f"Trial data: {work_dir}", flush=True)
 
     device = get_device()
@@ -294,9 +307,9 @@ def main() -> None:
         ]
         for seed in SEEDS
     }
-    for factor in (args.factor,) if args.factor else SWEEPS:
-        settings_key, label, levels = SWEEPS[factor]
-        print(f"Starting {factor}", flush=True)
+    for name in (factor,) if factor else SWEEPS:
+        settings_key, label, levels = SWEEPS[name]
+        print(f"Starting {name}", flush=True)
         trials = [
             [
                 run_trial(BASELINE | {settings_key: level}, seed, orders[seed], train, validation, mean, std, work_dir)
@@ -304,7 +317,15 @@ def main() -> None:
             ]
             for level in levels
         ]
-        save_sweep(factor, label, levels, trials, device, work_dir)
+        save_sweep(name, label, levels, trials, device, work_dir)
+
+
+def main() -> None:
+    """Run the comparison suite from the command line."""
+    parser = argparse.ArgumentParser(description=__doc__)
+    add_sweep_arguments(parser)
+    args = parser.parse_args()
+    run_sweeps(args.factor, args.resume)
 
 
 if __name__ == "__main__":

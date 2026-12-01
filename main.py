@@ -1,4 +1,4 @@
-"""Train and validate the traffic sign classifier."""
+"""Compare CNN settings on the traffic sign dataset."""
 
 import argparse
 from datetime import datetime
@@ -15,6 +15,7 @@ from pipeline.data_normalization import fit_normalization
 from pipeline.data_preparation import prepare_dataframes
 from pipeline.experiment import ARTIFACTS_DIR, RESULTS_DIR
 from pipeline.model import build_model
+from pipeline.sweeps import EPOCHS, add_sweep_arguments, run_sweeps
 from pipeline.training import train_one_epoch
 from pipeline.validation import evaluate_validation
 
@@ -112,8 +113,8 @@ def train(epochs: int, run_dir: Path, *, live_gradients: bool = False) -> Path:
     return checkpoint
 
 
-def run_suite(epochs: int, *, live_gradients: bool = False) -> None:
-    """Train, evaluate, and publish the latest suite outputs.
+def run_baseline(epochs: int, *, live_gradients: bool = False) -> None:
+    """Train, test, and publish the baseline outputs.
 
     Args:
         epochs: Number of passes through the training split.
@@ -132,7 +133,7 @@ def run_suite(epochs: int, *, live_gradients: bool = False) -> None:
         evaluate_test(checkpoint)
         plot_run(run_dir)
 
-        # Stage all outputs first so a failed training or test run leaves the last suite available.
+        # Stage outputs so failures leave the previous baseline available.
         RESULTS_DIR.mkdir(exist_ok=True)
         for output in run_dir.iterdir():
             output.replace(RESULTS_DIR / output.name)
@@ -140,30 +141,32 @@ def run_suite(epochs: int, *, live_gradients: bool = False) -> None:
 
 
 def main() -> None:
-    """Train the classifier, with optional test evaluation and slide plots.
-
-    The --suite flag replaces the outputs in artifacts/results after training,
-    testing, and plotting complete. The --live-gradients flag refreshes the
-    gradient plot every 50 batches on a graphical Matplotlib backend.
-
-    Raises:
-        SystemExit: If the command-line arguments are invalid.
-        OSError: If a dataset image cannot be read or an output cannot be saved.
-    """
+    """Run the comparison suite or an individual baseline experiment."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--epochs", type=int, default=1)
-    parser.add_argument("--live-gradients", action="store_true", help="Refresh a gradient plot during training.")
-    parser.add_argument("--suite", action="store_true", help="Train, test, and replace the saved results and plots.")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--suite", action="store_true", help="Run the comparison suite (the default).")
+    mode.add_argument("--baseline", action="store_true", help="Train and test a single baseline model.")
+    parser.add_argument("--epochs", type=int, help="Set the epoch count for an individual run.")
+    parser.add_argument("--live-gradients", action="store_true", help="Plot gradients during an individual run.")
+    add_sweep_arguments(parser)
     args = parser.parse_args()
-    if args.epochs < 1:
+    if args.epochs is not None and args.epochs < 1:
         parser.error("--epochs must be at least 1")
 
-    if args.suite:
-        run_suite(args.epochs, live_gradients=args.live_gradients)
+    comparison = args.suite or args.factor is not None or args.resume is not None
+    individual = args.epochs is not None or args.live_gradients
+    if args.baseline:
+        if comparison:
+            parser.error("--factor and --resume are only for the comparison suite")
+        run_baseline(args.epochs or EPOCHS, live_gradients=args.live_gradients)
+    elif comparison or not individual:
+        if args.live_gradients or args.epochs not in (None, EPOCHS):
+            parser.error(f"The comparison uses {EPOCHS} epochs per trial. Use --baseline for a custom run.")
+        run_sweeps(args.factor, args.resume)
     else:
         run_dir = ARTIFACTS_DIR / datetime.now().strftime("run-%Y%m%d-%H%M%S-%f")
         run_dir.mkdir(parents=True)
-        train(args.epochs, run_dir, live_gradients=args.live_gradients)
+        train(args.epochs or 1, run_dir, live_gradients=args.live_gradients)
 
 
 if __name__ == "__main__":
