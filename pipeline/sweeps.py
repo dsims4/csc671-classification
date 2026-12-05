@@ -39,6 +39,7 @@ EPOCHS = 200
 SEEDS = (42, 142, 242)
 SPLIT_SEED = 42
 BATCH_SIZE = 64
+SHUFFLE_PROTOCOL = "independent-seed-epoch-v1"
 
 
 def cache_images(frame, mean, std, device):
@@ -99,6 +100,17 @@ def write_metrics(path: Path, metrics: dict) -> None:
     temporary.replace(path)
 
 
+def read_trial(path: Path, epochs: int) -> dict:
+    """Load a trial produced with the same epoch budget and shuffle protocol."""
+    trial = json.loads(path.read_text(encoding="utf-8"))
+    if trial.get("epoch_budget") != epochs or trial.get("shuffle_protocol") != SHUFFLE_PROTOCOL:
+        raise ValueError(
+            f"{path} uses a different epoch budget or shuffle protocol. "
+            "Start the comparison in a fresh trial directory."
+        )
+    return trial
+
+
 def run_trial(settings, seed, orders, train, validation, mean, std, work_dir):
     """Train one setting and save its validation history and best checkpoint.
 
@@ -122,14 +134,7 @@ def run_trial(settings, seed, orders, train, validation, mean, std, work_dir):
     folder = work_dir / trial_name / str(seed)
     record_path = folder / "metrics.json"
     if record_path.is_file():
-        saved = json.loads(record_path.read_text(encoding="utf-8"))
-        saved_budget = saved.get("epoch_budget", len(saved["epochs"]))
-        if saved_budget != len(orders):
-            raise ValueError(
-                f"{record_path} was produced with a different epoch budget. "
-                "Start the comparison in a fresh trial directory."
-            )
-        return saved
+        return read_trial(record_path, len(orders))
     folder.mkdir(parents=True, exist_ok=True)
 
     model_settings = {name: value for name, value in settings.items() if name != "learning_rate"}
@@ -151,6 +156,7 @@ def run_trial(settings, seed, orders, train, validation, mean, std, work_dir):
         "settings": settings,
         "parameters": sum(parameter.numel() for parameter in model.parameters()),
         "epoch_budget": len(orders),
+        "shuffle_protocol": SHUFFLE_PROTOCOL,
         "epochs": [],
     }
     best_loss = float("inf")
@@ -275,6 +281,7 @@ def save_sweep(factor, label, levels, trials, device, work_dir):
         "seeds": SEEDS,
         "split_seed": SPLIT_SEED,
         "batch_size": BATCH_SIZE,
+        "shuffle_protocol": SHUFFLE_PROTOCOL,
         "device": str(device),
         "trials_directory": str(work_dir),
         "configurations": configurations,
@@ -286,6 +293,11 @@ def trial_directory(value: str) -> Path:
     path = Path(value)
     if not path.is_dir():
         raise argparse.ArgumentTypeError(f"Work directory does not exist: {path}")
+    try:
+        for record in path.glob("*/*/metrics.json"):
+            read_trial(record, EPOCHS)
+    except ValueError as error:
+        raise argparse.ArgumentTypeError(str(error)) from error
     return path
 
 
@@ -310,7 +322,8 @@ def run_sweeps(factor: str | None = None, resume: Path | None = None) -> None:
 
     orders = {
         seed: [
-            torch.tensor(np.random.RandomState(seed + epoch).permutation(len(training_frame)), device=device)
+            # Keep orders paired within each seed without reusing streams across seeds.
+            torch.tensor(np.random.default_rng([seed, epoch]).permutation(len(training_frame)), device=device)
             for epoch in range(EPOCHS)
         ]
         for seed in SEEDS

@@ -6,11 +6,11 @@ Team 5, CSC 671/871 Deep Learning, Fall 2026
 
 ## Abstract
 
-We built a convolutional neural network (CNN) to classify 43 kinds of traffic signs and a pipeline to train and evaluate it. We compared pooling, first-layer kernel size, second-layer width, and learning rate in 126 trials of 200 epochs each. The instructor noted that the lower learning rates needed more time after the initial 10 epochs. The 0.001 rate improved from 44.97% to 85.69% validation accuracy. The 0.2 rate still led at epoch 200 with 93.43%. The checkpoint selected for the official test reached 92.07% accuracy on 12,630 images.
+We built a convolutional neural network (CNN) to classify 43 kinds of traffic signs and tested which changes helped when we varied one setting at a time. We compared pooling, first-layer kernel size, second-layer width, and learning rate across 126 trials. After the 10-epoch comparison, the instructor noted that the lower learning rates had room to improve. We reran the trials for 200 epochs each. The 0.001 rate improved from 44.97% to 85.69% validation accuracy. The 0.2 rate still led with 93.43%. The selected checkpoint reached 92.07% accuracy on 12,630 official test images.
 
 ## 1 Introduction
 
-The task is to predict the class of a cropped traffic sign photo. We wanted to see how well a small CNN could recognize signs it had never seen and which changes improved its predictions. We started with a two-layer convolutional model and changed one setting at a time, which let us compare settings against a shared baseline.
+The task is to predict the class of a cropped traffic sign photo. We wanted to find out which changes helped a small CNN recognize unseen signs while keeping the model compact. We changed one setting at a time against a shared two-layer baseline. The 10-epoch comparison in the presentation gave every setting the same short training budget. The follow-up asked whether the slower learning rates could close the gap with more time to learn.
 
 ## 2 Preliminaries
 
@@ -38,7 +38,7 @@ Runs with the same seed saw batches in the same order and shared the starting we
 
 ### 2.4 Reproducing the Comparison
 
-Install the PyTorch build for your machine using the project README. From the repository root, run `python -m pipeline.data_ingestion` to download the data and `python main.py` to run all four sweeps. The suite saves 12 plots and per-seed metrics in `artifacts/results/`. Use `python main.py --resume PATH` with the printed trial directory to reuse completed trials. Run `python -m pipeline.testing CHECKPOINT` to evaluate a selected saved model on the official test set. The [comparison archive][archive] includes the trial histories, charts, and recorded environment.
+Use the `200-epoch-suite` tag and the [recorded WSL2 setup][setup] to reproduce the published comparison. From the repository root, run `python -m pipeline.data_ingestion` to download the data, then run `main.py` with the documented ROCm launcher. The [comparison archive][archive] includes all 12 plots and per-seed histories. Run `python -m pipeline.testing CHECKPOINT` with the path to the [released checkpoint][checkpoint] to verify the official test directly. The setup guide includes the complete commands and dataset checks.
 
 ## 3 Results
 
@@ -74,22 +74,26 @@ At 0.001, validation accuracy rose from 44.97% at epoch 10 to 85.69% at epoch 20
 
 ### 4.2 What Changed with More Training
 
-The 0.15 rate finished just 0.85 percentage points behind 0.2 on average, within one point overall. Its gaps across the three matched seeds ranged from 0.36 to 1.16 points. The smallest rates still lagged by several points. At 0.2, mean validation loss rose from 0.4010 at epoch 10 to 0.6461 at epoch 200, while average accuracy stayed close to 94%. Additional epochs helped the slower rates, and keeping the best checkpoint by validation loss helped guard against overfitting.
+The 0.15 rate finished 0.85 percentage points behind 0.2 on average. Its gaps across the three matched seeds ranged from 0.36 to 1.16 points. The smallest rates still lagged by several points. At 0.2, mean validation loss rose from 0.4010 at epoch 10 to 0.6461 at epoch 200, while average accuracy stayed close to 94%. Checkpointing retained the weights from the epoch with the lowest validation loss while training continued.
+
+The published run generated batch orders from the training seed plus the epoch index. Adjacent seeds shared 100 batch orders at different epochs. Orders were paired within each seed, and the overlap reduced shuffle variation across seeds. The current runner uses separate seed and epoch inputs for future comparisons.
 
 ## 5 Conclusion
 
-The finished system trains, compares, and tests a compact traffic sign classifier. The 200-epoch study showed that the 10-epoch run understated the performance of the smaller learning rates. More training narrowed the gap substantially, and 0.2 remained the strongest setting tested. The 5 × 5 kernel improved validation accuracy, and the 16-filter model retained roughly the baseline accuracy with about half as many parameters. The selected checkpoint reached 92.07% on the official test.
+More training narrowed the gap substantially for the smallest learning rates, and 0.2 remained the strongest setting tested. The 5 × 5 kernel improved validation accuracy, and the 16-filter model retained roughly the baseline accuracy with about half as many parameters. The selected checkpoint reached 92.07% on the official test. Each result measures a single change against the baseline. The presentation’s proposed follow-up would test the larger kernel and higher learning rate together.
 
 ## Use of Generative AI
 
-OpenAI Codex acted as a training watchdog. It recorded progress checkpoints, checked the saved model checkpoints, and restarted the run after the foreground session ended, reusing 122 completed trials. The training code saved model weights whenever validation loss improved. Codex also identified the common misclassification pairs from the held-out confusion matrix and helped draft the report and plot the recorded results.
+OpenAI Codex acted as a training watchdog. It recorded progress, checked saved checkpoints, and restarted the interrupted run using 122 completed trials. The runner saved weights when validation loss improved. Codex identified common misclassifications from the held-out confusion matrix and helped draft the report and plot the results.
 
 ## References
 
 [German Traffic Sign Recognition Benchmark][dataset]
 
-[Project repository and experiment setup][repository]
+[Project code for the published experiment][repository]
 
 [dataset]: https://www.kaggle.com/datasets/meowmeowmeowmeowmeow/gtsrb-german-traffic-sign
 [repository]: https://github.com/dsims4/csc671-classification/tree/200-epoch-suite
 [archive]: https://github.com/dsims4/csc671-classification/releases/tag/200-epoch-suite
+[setup]: https://github.com/dsims4/csc671-classification/blob/main/report/reproduce-rocm-wsl.md
+[checkpoint]: https://github.com/dsims4/csc671-classification/releases/download/200-epoch-suite/CSC671-Selected-Checkpoint.pt

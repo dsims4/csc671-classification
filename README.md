@@ -21,9 +21,7 @@ On Windows PowerShell, use `py -3.14 -m venv .venv` and `.venv\Scripts\Activate.
 
 Install **one** PyTorch backend below before installing the remaining requirements. Start with a fresh virtual environment when changing backends.
 
-Non-Compatible: Hardware such as macOS with intel chips are not compatible with newer torch models use                                
-`https://colab.research.google.com/drive/1SspAD3_3kgcBSRhKoVFy0t8CvKG9wIZo?usp=sharing`                                                                                                       |
-
+For Intel Macs, use the team's [Colab notebook](https://colab.research.google.com/drive/1SspAD3_3kgcBSRhKoVFy0t8CvKG9wIZo?usp=sharing) for the pinned training setup.
 
 | Hardware                  | Platform                                             | Install command |
 |---------------------------|------------------------------------------------------| --- |
@@ -33,6 +31,8 @@ Non-Compatible: Hardware such as macOS with intel chips are not compatible with 
 | AMD GPU, ROCm 7.14        | Supported Linux x86_64, compatible GPU and driver    | `python -m pip install -r requirements-torch.txt --index-url https://download.pytorch.org/whl/rocm7.14` |
 
 These are available wheel combinations, not a guarantee that every GPU or operating system is supported. Check the [PyTorch installation guidance](https://pytorch.org/get-started/locally/) and [AMD compatibility matrix](https://rocm.docs.amd.com/en/latest/compatibility/compatibility-matrix.html) against the actual machine. CPU is the fallback on supported systems. Native Windows ROCm and Intel macOS are not covered by these pinned installation commands.
+
+For the published RX 9070 run, use the [recorded WSL2 setup](report/reproduce-rocm-wsl.md) with PyTorch 2.14.1, ROCm 7.2, and the `200-epoch-suite` tag.
 
 Then install the shared packages and check the environment:
 
@@ -135,7 +135,7 @@ The official test set is reserved for the selected configuration.
 
 If a sweep is interrupted, run `python main.py --resume PATH` with its printed
 trial directory to reuse completed trials on the same dataset, runtime, and
-epoch budget.
+epoch budget. The trial directory must also use the same shuffle protocol.
 
 ### 200-epoch ROCm results
 
@@ -158,6 +158,11 @@ accuracy with about half the baseline's parameters.
 
 For the official test, the lowest-loss validation checkpoint from seed 42
 at learning rate 0.2 classified 11,629 of 12,630 images correctly (92.07%).
+The release includes the [tested model weights](https://github.com/dsims4/csc671-classification/releases/download/200-epoch-suite/CSC671-Selected-Checkpoint.pt).
+
+The published run reused some batch orders across seeds at different epochs.
+New runs use independent shuffle streams. Use the tagged code to reproduce
+the published batch orders.
 
 Read the [report](report/report.md) or download the PDF, charts, and trial
 data from the [200-epoch release](https://github.com/dsims4/csc671-classification/releases/tag/200-epoch-suite).
