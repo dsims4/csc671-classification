@@ -158,7 +158,7 @@ def main() -> None:
     if args.baseline:
         if comparison:
             parser.error("--factor and --resume are only for the comparison suite")
-        run_baseline(args.epochs or EPOCHS, live_gradients=args.live_gradients)
+        run_baseline(args.epochs or 10, live_gradients=args.live_gradients)
     elif comparison or not individual:
         if args.live_gradients or args.epochs not in (None, EPOCHS):
             parser.error(f"The comparison uses {EPOCHS} epochs per trial. Use --baseline for a custom run.")

@@ -35,7 +35,7 @@ SWEEPS = {
         (0.001, 0.002, 0.003, 0.005, 0.01, 0.02, 0.03, 0.05, 0.075, 0.1, 0.15, 0.2),
     ),
 }
-EPOCHS = 10
+EPOCHS = 200
 SEEDS = (42, 142, 242)
 SPLIT_SEED = 42
 BATCH_SIZE = 64
@@ -122,7 +122,14 @@ def run_trial(settings, seed, orders, train, validation, mean, std, work_dir):
     folder = work_dir / trial_name / str(seed)
     record_path = folder / "metrics.json"
     if record_path.is_file():
-        return json.loads(record_path.read_text(encoding="utf-8"))
+        saved = json.loads(record_path.read_text(encoding="utf-8"))
+        saved_budget = saved.get("epoch_budget", len(saved["epochs"]))
+        if saved_budget != len(orders):
+            raise ValueError(
+                f"{record_path} was produced with a different epoch budget. "
+                "Start the comparison in a fresh trial directory."
+            )
+        return saved
     folder.mkdir(parents=True, exist_ok=True)
 
     model_settings = {name: value for name, value in settings.items() if name != "learning_rate"}
@@ -143,6 +150,7 @@ def run_trial(settings, seed, orders, train, validation, mean, std, work_dir):
         "seed": seed,
         "settings": settings,
         "parameters": sum(parameter.numel() for parameter in model.parameters()),
+        "epoch_budget": len(orders),
         "epochs": [],
     }
     best_loss = float("inf")

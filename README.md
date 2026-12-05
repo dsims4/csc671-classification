@@ -105,7 +105,7 @@ python main.py
 ```
 
 The suite compares 42 settings across three paired seeds for 126 trials,
-each with 10 epochs. A sweep changes one setting at a time. Use
+each with 200 epochs. A sweep changes one setting at a time. Use
 `python main.py --factor pooling` to run just the pooling sweep.
 `python main.py --suite` and `python -m pipeline.sweeps` also run all four.
 
@@ -117,15 +117,15 @@ each with 10 epochs. A sweep changes one setting at a time. Use
 | `learning-rate` | 12 SGD rates from 0.001 to 0.2 | 0.01 |
 
 For a 25% max pooling mix, each window outputs 25% of its maximum plus 75%
-of its average. In all four sweeps, models use the same track split, 64 images
-per batch, and 10 epochs. Within each of the three paired seeds, trials see
+of its average. In all four sweeps, models use the same track split and 64 images
+per batch. Within each of the three paired seeds, trials see
 images in the same order. They also share the initial weights for layers with
 matching shapes. All four sweeps share one baseline.
 
 Each finished sweep replaces `loss.png`, `accuracy.png`, `f1.png`, and
 `metrics.json` in its folder under `artifacts/results/`. In each figure, a
 faint dot shows one seed, the solid line shows the mean, and the dashed line shows
-the baseline mean. Use mean validation loss at epoch 10 to compare settings.
+the baseline mean. Use mean validation loss at epoch 200 to compare settings.
 The official test set is reserved for the selected configuration.
 
 - **Loss** goes down as the model assigns more probability to the correct sign class.
@@ -134,24 +134,33 @@ The official test set is reserved for the selected configuration.
   equal weight. F1 balances precision and recall.
 
 If a sweep is interrupted, run `python main.py --resume PATH` with its printed
-trial directory to reuse completed trials on the same dataset and runtime.
+trial directory to reuse completed trials on the same dataset, runtime, and
+epoch budget.
 
-### ROCm results
+### 200-epoch ROCm results
 
-The 126-trial comparison ran on a Radeon RX 9070 using PyTorch 2.14.1 with
-ROCm 7.2 under WSL2. Each row shows the setting with the lowest mean
-validation loss across three seeds at epoch 10.
+The 126 trials ran on a Radeon RX 9070 using PyTorch 2.14.1 with ROCm 7.2
+under WSL2. Each row shows the setting with the lowest mean validation loss
+across three seeds at epoch 200.
 
 | Sweep | Best setting | Validation loss | Accuracy | Macro F1 |
 | --- | --- | ---: | ---: | ---: |
-| Baseline | Default settings | 0.6558 | 85.43% | 0.7696 |
-| Pooling | 100% max | 0.6558 | 85.43% | 0.7696 |
-| Kernel size | 5×5 | 0.5282 | 88.79% | 0.8042 |
-| Channel width | 56 filters | 0.6093 | 86.40% | 0.7726 |
-| Learning rate | 0.2 | 0.4010 | 93.83% | 0.8949 |
+| Baseline | Default settings | 0.8996 | 88.95% | 0.8029 |
+| Pooling | 100% max | 0.8996 | 88.95% | 0.8029 |
+| Kernel size | 5×5 | 0.7616 | 90.93% | 0.8377 |
+| Channel width | 64 filters | 0.8743 | 88.91% | 0.7997 |
+| Learning rate | 0.2 | 0.6461 | 93.43% | 0.8866 |
 
-The 16-filter model had the highest macro F1 in the width sweep (0.7758)
-and used 46,843 parameters, about half the baseline's 93,195.
+The 0.001 learning rate rose from 44.97% validation accuracy at epoch 10 to
+85.69% at epoch 200. The 0.15 rate finished within 0.85 percentage points
+of the best rate, 0.2, on average. The 16-filter model reached 88.99%
+accuracy with about half the baseline's parameters.
+
+For the official test, the lowest-loss validation checkpoint from seed 42
+at learning rate 0.2 classified 11,629 of 12,630 images correctly (92.07%).
+
+Read the [report](report/report.md) or download the PDF, charts, and trial
+data from the [200-epoch release](https://github.com/dsims4/csc671-classification/releases/tag/200-epoch-suite).
 
 ## See how a filter works
 
